@@ -30,7 +30,12 @@ class Settings(context: Context) {
     val strength get() = doubleArrayOf(0.55, 1.0, 1.7)[this[Choice.STRENGTH].coerceIn(0, 2)]
     val opacity get() = floatArrayOf(0.45f, 0.75f, 1f)[this[Choice.OPACITY].coerceIn(0, 2)]
     val onlyMoving get() = this[Choice.ONLY_MOVING] == 1
-    val color get() = COLORS[this[Choice.COLOR].coerceIn(0, COLORS.size - 1)]
+
+    /** "Automatic" goes by the system's dark mode, since most apps on screen follow it. */
+    fun color(night: Boolean) = when (val i = this[Choice.COLOR].coerceIn(0, COLORS.size - 1)) {
+        0 -> if (night) 0xFFD5DBE0.toInt() else 0xFF3A4048.toInt()
+        else -> COLORS[i]
+    }
 
     fun field(): DotField {
         val radius = doubleArrayOf(3.5, 5.0, 7.0)[this[Choice.SIZE].coerceIn(0, 2)]
@@ -48,9 +53,9 @@ class Settings(context: Context) {
     fun unlisten(l: SharedPreferences.OnSharedPreferenceChangeListener) = prefs.unregisterOnSharedPreferenceChangeListener(l)
 
     companion object {
-        /** The first is the neutral default; the thin ring drawn around each keeps it visible anywhere. */
+        /** As shown in the settings. The first stands for "automatic". */
         val COLORS = intArrayOf(
-            0xFF3A4048.toInt(), 0xFFFFFFFF.toInt(), 0xFF2F7DF6.toInt(), 0xFF12A67C.toInt(),
+            0xFF7F868E.toInt(), 0xFFFFFFFF.toInt(), 0xFF2F7DF6.toInt(), 0xFF12A67C.toInt(),
             0xFFF28C1E.toInt(), 0xFFE8518D.toInt(), 0xFF8A63E8.toInt(),
         )
     }

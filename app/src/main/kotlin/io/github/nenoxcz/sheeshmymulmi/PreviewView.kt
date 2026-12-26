@@ -21,7 +21,7 @@ class PreviewView(context: Context, private val engine: MotionEngine) : View(con
     }
 
     fun load(settings: Settings) {
-        painter.load(settings)
+        painter.load(settings, resources.configuration)
         invalidate()
     }
 

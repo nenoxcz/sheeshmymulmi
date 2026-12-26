@@ -12,6 +12,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.graphics.drawable.Icon
 import android.hardware.display.DisplayManager
 import android.os.Build
@@ -138,7 +139,7 @@ class DotsService : Service() {
 
     private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         applySettings()
-        overlay.show()
+        replaceOverlay()
     }
 
     private val displayListener = object : DisplayManager.DisplayListener {
@@ -148,7 +149,21 @@ class DotsService : Service() {
             // Also fires for every change of brightness or refresh rate.
             if (id != Display.DEFAULT_DISPLAY || currentShape() == shape) return
             shape = currentShape()
+            replaceOverlay()
+        }
+    }
+
+    /** Dark mode may have changed, and with it the automatic color. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        if (ready) replaceOverlay()
+    }
+
+    private fun replaceOverlay() {
+        try {
             overlay.show()
+        } catch (e: WindowManager.BadTokenException) {
+            Log.w(TAG, "Overlay permission is gone", e)
+            stopSelf()
         }
     }
 

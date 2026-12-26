@@ -44,6 +44,11 @@ class MotionEstimator {
 
     private var gate = 1.0
     private var residual = 0.0
+    private var pushAge = 0.0
+    private var mistaken = false
+    private var restAge = 0.0
+    private var restForce = 9.81
+    private var force = 9.81
     private var shake = 0.0
     private var r1 = 0.0
     private var f1 = 0.0
@@ -74,6 +79,9 @@ class MotionEstimator {
         age = 0.0
         gate = 1.0
         residual = 0.0
+        pushAge = 0.0
+        mistaken = false
+        restAge = 0.0
         shake = 0.0
         clearOutput()
     }
@@ -105,6 +113,7 @@ class MotionEstimator {
         if (known == null || last == 0L || dt <= 0 || dt > MAX_GAP) {
             up = measuredUp
             age = 0.0
+            force = a.length
             clearOutput()
             return
         }
@@ -112,6 +121,7 @@ class MotionEstimator {
 
         val horizontal = a.flattenedAgainst(known)
         residual += (horizontal.length - residual) * min(1.0, dt / 0.4)
+        force += (a.length - force) * min(1.0, dt / 0.5)
         val u = correctUp(known, measuredUp, dt)
 
         // The screen direction that looks "up" to the person. Upright, gravity tells, however far
@@ -145,12 +155,28 @@ class MotionEstimator {
         forward = f2 * pass
     }
 
-    /** Pulls the tracked "up" toward the accelerometer: quickly at rest, slowly while driving hard. */
+    /**
+     * Pulls the tracked "up" toward the accelerometer: steadily at rest, hardly at all during a
+     * push, because a long braking would otherwise be learned as a tilt and played backward when
+     * the car stops.
+     */
     private fun correctUp(u: Vec3, measured: Vec3, dt: Double): Vec3 {
-        val tau = when {
-            !hasGyro -> 2.5
-            age < WARM_UP -> 0.6
-            else -> 2.0 + 13.0 * smoothstep(0.15, 0.5, residual)
+        if (residual < 0.15) {
+            restAge += dt
+            restForce += (force - restForce) * min(1.0, dt / min(5.0, restAge))
+        }
+        pushAge = if (residual > 0.3) pushAge + dt else 0.0
+        // A real push adds to gravity, so the total grows; a wrongly tracked tilt leaves it as it was.
+        val expected = residual * residual / (2 * restForce)
+        if (residual > 0.9) mistaken = restAge > 1 && force - restForce < 0.35 * expected
+        if (residual < 0.2) mistaken = false
+        val rate = when {
+            !hasGyro -> 1 / 2.5
+            age < WARM_UP -> 1 / 0.6
+            else -> {
+                val pushed = if (mistaken) 1 / 0.8 else if (pushAge < 10) 1 / 60.0 else 1 / 6.0
+                0.5 + (pushed - 0.5) * smoothstep(0.15, 0.4, residual)
+            }
         }
         val error = u cross measured
         if (hasGyro && age > WARM_UP && residual < 0.3) {
@@ -161,7 +187,7 @@ class MotionEstimator {
                 b.z.coerceIn(-MAX_BIAS, MAX_BIAS),
             )
         }
-        val next = u + (error cross u) * min(1.0, dt / tau)
+        val next = u + (error cross u) * min(1.0, dt * rate)
         return (next * (1 / next.length)).also { up = it }
     }
 
