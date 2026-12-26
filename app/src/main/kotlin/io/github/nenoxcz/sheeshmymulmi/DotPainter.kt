@@ -1,5 +1,6 @@
 package io.github.nenoxcz.sheeshmymulmi
 
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -17,12 +18,14 @@ class DotPainter(private val density: Float) {
     private lateinit var field: DotField
     private var opacity = 1f
 
-    fun load(settings: Settings) {
+    fun load(settings: Settings, configuration: Configuration) {
+        val night = configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val color = settings.color(night)
         field = settings.field()
         opacity = settings.opacity
-        fill.color = settings.color
+        fill.color = color
         // The ring is the opposite of the fill, so a dot shows on white and on black alike.
-        ring.color = if (Color.luminance(settings.color) > 0.6f) Color.BLACK else Color.WHITE
+        ring.color = if (Color.luminance(color) > 0.6f) Color.BLACK else Color.WHITE
     }
 
     /** [part] is the drawn piece of a [width] × [height] screen, all in pixels. */

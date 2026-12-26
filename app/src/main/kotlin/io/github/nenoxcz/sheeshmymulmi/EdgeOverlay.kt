@@ -37,7 +37,7 @@ class EdgeOverlay(
         hide()
         val (w, h) = screenSize()
         engine.setScreenRotation(display.rotation)
-        val painter = DotPainter(density).apply { load(settings) }
+        val painter = DotPainter(density).apply { load(settings, context.resources.configuration) }
         val t = ceil(settings.field().band * density).toInt().coerceAtMost(minOf(w, h) / 2)
         val parts = buildList {
             add(Rect(0, 0, t, h))

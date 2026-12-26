@@ -103,6 +103,8 @@ class MotionEngine(context: Context, private val onFrame: () -> Unit) : SensorEv
     private fun requestFrame() {
         if (!running || framePending) return
         framePending = true
+        // Replaces the delayed frame that would have hidden resting dots, if one is waiting.
+        Choreographer.getInstance().removeFrameCallback(frame)
         Choreographer.getInstance().postFrameCallback(frame)
     }
 
@@ -143,7 +145,6 @@ class MotionEngine(context: Context, private val onFrame: () -> Unit) : SensorEv
         } else {
             lastFrameNs = 0L
             if (onlyMoving && visibility > 0f) {
-                Choreographer.getInstance().removeFrameCallback(frame)
                 Choreographer.getInstance().postFrameCallbackDelayed(frame, HIDE_AFTER_MS - idleMs + 20)
             }
         }

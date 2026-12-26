@@ -131,6 +131,11 @@ adb shell input swipe 500 500 500 2000 200
 adb shell input swipe 500 500 500 2000 200
 sleep 2
 shot 8-top-dark
+adb shell am start -W -a android.intent.action.SHOW_TIMERS >/dev/null
+sleep 3
+shot 8-over-clock-dark
+adb shell am start -W -n $PKG/.MainActivity >/dev/null
+sleep 2
 check "the button switches off" tap_text "끄기"
 sleep 2
 check "service stopped" stopped

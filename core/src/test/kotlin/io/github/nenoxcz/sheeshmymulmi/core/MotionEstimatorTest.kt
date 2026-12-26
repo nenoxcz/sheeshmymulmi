@@ -120,6 +120,27 @@ class MotionEstimatorTest {
         assertEquals(-2.5, end.forward, 0.6)
     }
 
+    @Test fun `long braking is not played backward after the car has stopped`() {
+        val sim = DriveSimulator()
+        sim.run(5.0)
+        sim.run(6.0, carAcceleration = { braking })
+        val after = sim.run(20.0).filter { it.t > 3 }
+        assertTrue("peak ${after.peakSpeed()}", after.peakSpeed() < 20)
+        assertTrue("shown to the end", DriveSimulator().run {
+            run(5.0)
+            run(6.0, carAcceleration = { braking }).last().forward < -2.0
+        })
+    }
+
+    @Test fun `very long curve is forgotten soon after it ends`() {
+        val sim = DriveSimulator()
+        sim.run(5.0)
+        sim.run(20.0, carAcceleration = { turningRight })
+        val after = sim.run(20.0).filter { it.t > 5 }
+        assertTrue("peak ${after.peakSpeed()}", after.peakSpeed() < 20)
+        assertTrue("last ${after.last()}", hypot(after.last().vx, after.last().vy) < 10)
+    }
+
     @Test fun `long motorway curve keeps showing for several seconds`() {
         val sim = DriveSimulator()
         sim.run(5.0)
