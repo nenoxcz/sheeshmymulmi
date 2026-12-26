@@ -125,8 +125,10 @@ class MotionEngine(context: Context, private val onFrame: () -> Unit) : SensorEv
                 demo = null
             }
         }
+        // The first frame after a rest has no time step yet, so a push alone must keep frames coming.
         val moved = flow.step(dt, right, forward, strength)
-        if (moved || demo != null) lastMotionMs = uptime
+        val active = moved || right != 0.0 || forward != 0.0 || demo != null
+        if (active) lastMotionMs = uptime
 
         val idleMs = uptime - lastMotionMs
         val target = if (onlyMoving && idleMs > HIDE_AFTER_MS) 0f else 1f
@@ -136,7 +138,7 @@ class MotionEngine(context: Context, private val onFrame: () -> Unit) : SensorEv
 
         onFrame()
 
-        if (moved || demo != null || visibility != target || visibility != before) {
+        if (active || visibility != target || visibility != before) {
             requestFrame()
         } else {
             lastFrameNs = 0L
