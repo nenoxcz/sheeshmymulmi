@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -28,6 +28,15 @@ jobs:
         with:
           name: apk
           path: app/build/outputs/apk/**/*.apk
+      - &publish
+        if: always()
+        env:
+          PART: ${{ matrix.api || 'apk' }}
+        run: |
+          mkdir -p /tmp/o && cd /tmp/o && git init -q -b "ci-output-$PART"
+          cp $GITHUB_WORKSPACE/app/build/outputs/apk/*/*.apk $GITHUB_WORKSPACE/app/build/reports/lint-results*.txt $GITHUB_WORKSPACE/shots/* . 2>/dev/null || true
+          git add -A && git -c user.name=ci -c user.email=ci@localhost commit -qm out
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" HEAD:refs/heads/ci-output-$PART
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -72,3 +81,4 @@ jobs:
         with:
           name: shots-${{ matrix.api }}
           path: shots
+      - *publish

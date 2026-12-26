@@ -34,6 +34,7 @@ android {
     }
 
     lint {
+        textReport = true
         warningsAsErrors = false
         abortOnError = true
         // The app is Korean only and deliberately has no AndroidX dependency.
