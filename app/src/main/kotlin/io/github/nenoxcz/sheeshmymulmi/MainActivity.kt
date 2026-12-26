@@ -48,14 +48,14 @@ class MainActivity : Activity() {
         val page = ui.column().apply {
             setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(28))
             addView(ui.text(getString(R.string.app_name), 28f, bold = true))
-            addView(ui.body(R.string.tagline).apply { textSize = 15f }, ui.box(top = 2))
+            addView(ui.body(R.string.tagline, size = 15f), ui.box(top = 2))
             addView(powerCard(), ui.box(top = 18))
             setup = setupCard()
             addView(setup, ui.box(top = 12))
             addView(tileCard(), ui.box(top = 12))
             addView(looksCard(), ui.box(top = 12))
             addView(motionCard(), ui.box(top = 12))
-            addView(ui.text(getString(R.string.footer), 13f, R.color.ink_soft), ui.box(top = 18))
+            addView(ui.body(R.string.footer, size = 13f), ui.box(top = 18))
         }
         val scroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
@@ -109,7 +109,9 @@ class MainActivity : Activity() {
         power.text = getString(if (on) R.string.turn_off else R.string.turn_on)
         power.setTextColor(getColor(if (on) R.color.ink else R.color.on_accent))
         power.background = ui.pressable(getColor(if (on) R.color.track else R.color.accent), 20)
-        state.text = getString(if (on) R.string.state_on else R.string.state_off)
+        val explanation = getString(if (on) R.string.state_on else R.string.state_off)
+        state.text = ui.unbroken(explanation)
+        state.contentDescription = explanation
         setup.visibility = if (canDraw()) View.GONE else View.VISIBLE
     }
 
@@ -178,10 +180,10 @@ class MainActivity : Activity() {
 
     private fun setupCard() = ui.card(R.color.notice).apply {
         addView(ui.title(R.string.setup_title))
-        addView(ui.text(getString(R.string.setup_body), 14f), ui.box(top = 6))
+        addView(ui.body(R.string.setup_body, R.color.ink), ui.box(top = 6))
         addView(ui.button(R.string.setup_open, filled = true) { askToDraw() }, ui.box(top = 12))
         if (Build.VERSION.SDK_INT >= 33) {
-            addView(ui.text(getString(R.string.restricted_body), 14f), ui.box(top = 16))
+            addView(ui.body(R.string.restricted_body, R.color.ink), ui.box(top = 16))
             addView(
                 ui.button(R.string.restricted_open, filled = false) {
                     startWhenAllowed = true
