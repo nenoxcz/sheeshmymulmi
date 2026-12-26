@@ -1,7 +1,9 @@
 package io.github.nenoxcz.sheeshmymulmi.core
 
 import kotlin.math.floor
+import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** An endless sheet of dots seen only through a band along the screen's edges. Units are dp. */
 class DotField(
@@ -26,13 +28,16 @@ class DotField(
         sink: Sink,
     ) {
         val reach = radius + spacing * JITTER
-        val firstCol = floor((left - reach - offsetX) / spacing).toLong()
-        val lastCol = floor((right + reach - offsetX) / spacing).toLong()
-        val firstRow = floor((top - reach - offsetY) / spacing).toLong()
-        val lastRow = floor((bottom + reach - offsetY) / spacing).toLong()
+        // Stretched a little to fit a whole number of times, so opposite edges mirror each other.
+        val gapX = width / max(1.0, (width / spacing).roundToInt().toDouble())
+        val gapY = height / max(1.0, (height / spacing).roundToInt().toDouble())
+        val firstCol = floor((left - reach - offsetX) / gapX).toLong()
+        val lastCol = floor((right + reach - offsetX) / gapX).toLong()
+        val firstRow = floor((top - reach - offsetY) / gapY).toLong()
+        val lastRow = floor((bottom + reach - offsetY) / gapY).toLong()
         for (row in firstRow..lastRow) for (col in firstCol..lastCol) {
-            var x = (col + 0.5) * spacing + offsetX
-            var y = (row + 0.5) * spacing + offsetY
+            var x = (col + 0.5) * gapX + offsetX
+            var y = (row + 0.5) * gapY + offsetY
             var size = 1.0
             if (scattered) {
                 val h = hash(col, row)

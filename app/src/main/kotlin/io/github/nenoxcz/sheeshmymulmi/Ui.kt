@@ -53,17 +53,19 @@ class Ui(private val context: Context) {
         setTextColor(context.getColor(color))
         if (bold) typeface = semiBold
         setLineSpacing(0f, 1.15f)
-        // Korean reads badly when a line breaks in the middle of a word.
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            lineBreakWordStyle = android.graphics.text.LineBreakConfig.LINE_BREAK_WORD_STYLE_PHRASE
-        }
     }
 
     fun title(res: Int) = text(context.getString(res), 17f, bold = true).apply {
         if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
     }
 
-    fun body(res: Int) = text(context.getString(res), 14f, R.color.ink_soft)
+    fun body(res: Int, color: Int = R.color.ink_soft, size: Float = 14f): TextView {
+        val plain = context.getString(res)
+        return text(unbroken(plain), size, color).apply { contentDescription = plain }
+    }
+
+    /** Android breaks Korean lines in the middle of words; invisible word joiners prevent it. */
+    fun unbroken(text: String) = text.replace(Regex("(?<=\\S)(?=\\S)"), "\u2060")
 
     fun button(label: Int, filled: Boolean, onClick: () -> Unit) =
         text(context.getString(label), 15f, if (filled) R.color.on_accent else R.color.ink, bold = true).apply {

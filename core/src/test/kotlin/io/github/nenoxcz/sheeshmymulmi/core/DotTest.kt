@@ -38,6 +38,16 @@ class DotTest {
         }
     }
 
+    @Test fun `left and right edges mirror each other at rest`() {
+        for (width in listOf(360.0, 393.0, 411.4, 800.0)) {
+            val xs = sortedSetOf<Double>()
+            DotField(30.0, 5.0, 66.0, scattered = false, allEdges = false)
+                .forEach(width, 800.0, 0.0, 0.0, width, 800.0, 0.0, 0.0) { x, _, _, _ -> xs += x.toDouble() }
+            assertEquals(xs.first(), width - xs.last(), 0.01)
+            assertTrue("not cut off by the edge", xs.first() > 10)
+        }
+    }
+
     @Test fun `edge windows together show the same dots as the whole screen`() {
         val field = DotField(26.0, 5.0, 60.0, scattered = true, allEdges = false)
         fun dots(l: Double, r: Double) = buildSet {
