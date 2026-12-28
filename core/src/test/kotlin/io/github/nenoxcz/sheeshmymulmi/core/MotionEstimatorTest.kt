@@ -172,6 +172,14 @@ class MotionEstimatorTest {
         assertTrue("jitter $jitter dp", jitter < 1.0)
     }
 
+    @Test fun `slow swaying of the hand while reading stays calm`() {
+        val sim = DriveSimulator()
+        sim.run(5.0)
+        val s = sim.run(20.0, { t -> Hold.at(50 + 0.8 * wave(0.4, t), roll = 0.8 * wave(0.3, t)) })
+        val sway = s.maxOf { it.y } - s.minOf { it.y }
+        assertTrue("sway $sway dp", sway < 4)
+    }
+
     @Test fun `bumps in the road do not move the dots`() {
         val sim = DriveSimulator()
         sim.run(5.0)

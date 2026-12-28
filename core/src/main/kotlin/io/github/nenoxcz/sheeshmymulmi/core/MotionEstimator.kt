@@ -1,5 +1,6 @@
 package io.github.nenoxcz.sheeshmymulmi.core
 
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
 
@@ -58,7 +59,7 @@ class MotionEstimator {
     private var force = 9.81
 
     private val push = Smoother(2, restHz = 1.0, hzPerUnit = 2.5, maxHz = 6.0)
-    private val rotation = Smoother(3, restHz = 1.0, hzPerUnit = 12.0, maxHz = 15.0)
+    private val rotation = Smoother(4, restHz = 1.0, hzPerUnit = 12.0, maxHz = 15.0)
 
     /** [quarterTurns] is the value of Android's Display.getRotation(): 0, 1, 2 or 3. */
     fun setScreenRotation(quarterTurns: Int) {
@@ -105,15 +106,17 @@ class MotionEstimator {
 
         // Turning about the vertical sweeps sideways however the phone is held: that is a car's
         // turn. The rest is the phone leaning, seen from the phone itself.
-        val turn = w dot u
-        val lean = w - u * turn
-        val sweep = seenRight(u) * turn + screenRight * (lean dot screenUp) - screenUp * (lean dot screenRight)
-        rotation.step(dt, sweep dot screenRight, sweep dot screenUp, lean dot OUT)
-        val (r, v, t) = rotation.value
-        val pass = smoothstep(0.012, 0.04, maxOf(hypot(r, v), kotlin.math.abs(t)))
-        sweepRight = r * pass
-        sweepUp = v * pass
-        twist = t * pass
+        val spin = w dot u
+        val away = w - u * spin
+        rotation.step(dt, spin, away dot screenRight, away dot screenUp, away dot OUT)
+        val (s, x1, y1, z1) = rotation.value
+        // Hands sway all the time while reading; cars only turn on purpose.
+        val turn = s * smoothstep(0.015, 0.05, abs(s))
+        val lean = smoothstep(0.04, 0.16, Vec3(x1, y1, z1).length)
+        val sideways = seenRight(u) * turn
+        sweepRight = (sideways dot screenRight) + y1 * lean
+        sweepUp = (sideways dot screenUp) - x1 * lean
+        twist = z1 * lean
     }
 
     fun onAccel(timestampNs: Long, x: Double, y: Double, z: Double) {

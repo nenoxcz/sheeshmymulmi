@@ -8,6 +8,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
@@ -17,6 +18,7 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.widget.FrameLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -56,15 +58,18 @@ class MainActivity : Activity() {
             addView(dots, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(scroll, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
+        setContentView(root)
         if (Build.VERSION.SDK_INT >= 30) {
             window.setDecorFitsSystemWindows(false)
+            val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            val dark = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(if (night) 0 else dark, dark)
             scroll.setOnApplyWindowInsetsListener { v, insets ->
                 val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
                 v.setPadding(b.left, b.top, b.right, b.bottom)
                 WindowInsets.CONSUMED
             }
         }
-        setContentView(root)
     }
 
     private fun content() = ui.column().apply {
@@ -118,10 +123,7 @@ class MainActivity : Activity() {
         settings.listen(settingsListener)
         DotsService.onChanged = { refresh(animate = true) }
         applySettings()
-        if (startWhenAllowed) {
-            startWhenAllowed = false
-            if (canDraw()) turnOn() else show(helpSheet())
-        }
+        if (startWhenAllowed) if (canDraw()) turnOn() else show(helpSheet())
         refresh(animate = false)
     }
 
@@ -173,6 +175,8 @@ class MainActivity : Activity() {
     }
 
     private fun turnOn() {
+        startWhenAllowed = false
+        sheet?.dismiss()
         DotsService.start(this)
         // The dots work without it; the notification is only a second off switch.
         if (Build.VERSION.SDK_INT >= 33 && !settings.askedForNotifications &&
@@ -186,6 +190,7 @@ class MainActivity : Activity() {
     private fun show(dialog: Dialog) {
         sheet?.dismiss()
         sheet = dialog
+        dialog.setOnCancelListener { startWhenAllowed = false }
         dialog.show()
     }
 

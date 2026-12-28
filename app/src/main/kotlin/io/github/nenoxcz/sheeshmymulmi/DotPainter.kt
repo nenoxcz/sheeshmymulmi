@@ -12,17 +12,17 @@ class DotPainter(settings: Settings, configuration: Configuration, private val d
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
 
-    /** A hairline in the opposite shade, so a black dot does not vanish on a black photo. */
+    /** The opposite shade: unseen on a plain page, but it keeps a black dot visible on a dark one. */
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = density
+        strokeWidth = 1.5f * density
     }
 
     init {
         val night = configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         fill.color = settings.color(night)
         rim.color = if (Color.luminance(fill.color) > 0.6f) Color.BLACK else Color.WHITE
-        rim.alpha = 70
+        rim.alpha = if (settings.colorIndex == 0) 190 else 110
     }
 
     /** [left] and [right] bound the drawn part of the screen, in pixels. */
@@ -31,6 +31,6 @@ class DotPainter(settings: Settings, configuration: Configuration, private val d
             left / density.toDouble(), right / density.toDouble(), engine.offsetX, engine.offsetY, engine.skew,
         ) { x, y, r ->
             canvas.drawCircle(x * density - left, y * density, r * density, fill)
-            canvas.drawCircle(x * density - left, y * density, (r + 0.5f) * density, rim)
+            canvas.drawCircle(x * density - left, y * density, (r + 0.6f) * density, rim)
         }
 }

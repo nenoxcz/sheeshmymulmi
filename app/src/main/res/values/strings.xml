@@ -9,9 +9,9 @@
     <string name="turn_off">끄기</string>
     <string name="state_on">켜져 있어요</string>
     <string name="state_off">꺼져 있어요</string>
-    <string name="hint_off">폰을 돌리거나 기울여 보세요. 점이 바깥 풍경처럼 움직여요.</string>
-    <string name="hint_on">이제 다른 앱을 열어도 보여요. 설정이나 은행 앱에서는 숨겨질 수 있어요.</string>
-    <string name="hint_no_gyro">이 폰에는 자이로 센서가 없어서 출발과 브레이크 같은 가속에만 반응해요.</string>
+    <string name="hint_off">폰을 돌리거나 기울여 보세요.\n점이 바깥 풍경처럼 움직여요.</string>
+    <string name="hint_on">이제 다른 앱을 열어도 보여요.\n설정이나 은행 앱에서는 숨겨질 수 있어요.</string>
+    <string name="hint_no_gyro">이 폰에는 자이로 센서가 없어요.\n출발과 브레이크 같은 가속에만 반응해요.</string>
 
     <string name="setup_title">권한이 하나 필요해요</string>
     <string name="setup_body">다음 화면에서 \'시쉬마이멀미\'를 찾아 \'다른 앱 위에 표시\'를 켜고 돌아오세요. 점은 바로 켜져요.</string>
