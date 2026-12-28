@@ -69,9 +69,6 @@ if [ "$SDK" -ge 33 ]; then
   sleep 3
   app
   shot 04-help
-  adb shell input keyevent KEYCODE_BACK
-  sleep 1
-  tap "점 켜기" && sleep 2 && tap "설정 열기" && sleep 3
 fi
 adb shell appops set $PKG SYSTEM_ALERT_WINDOW allow
 [ "$SDK" -ge 33 ] && adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
