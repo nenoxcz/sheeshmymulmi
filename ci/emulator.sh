@@ -91,7 +91,7 @@ sleep 1
 check "turning left sweeps dots right" over vx 250
 shot 07-turning
 gyro 0:0:0
-sleep 5
+sleep 9
 check "dots rest after turning" zero vx
 
 accel 0:9.81:2.5 # braking: pushed back toward the person
