@@ -5,66 +5,56 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** An endless sheet of dots seen only through a band along the screen's edges. Units are dp. */
+/**
+ * A few dots along the left and right edges: one column on each side at rest. They belong to an
+ * endless staggered pattern, so whatever slides off the screen is followed by the next dot, which
+ * grows in at the inner border of the band. Units are dp.
+ */
 class DotField(
-    private val spacing: Double,
+    private val width: Double,
+    private val height: Double,
     private val radius: Double,
-    val band: Double,
-    private val scattered: Boolean,
-    private val allEdges: Boolean,
+    rowGap: Double,
 ) {
     fun interface Sink {
-        fun dot(x: Float, y: Float, radius: Float, alpha: Float)
+        fun dot(x: Float, y: Float, radius: Float)
     }
 
+    /** An odd number of columns, so that both sides show the same rows. */
+    private val columns = 2 * max(1, ((width / COLUMN_GAP - 1) / 2).roundToInt()) + 1
+    private val rows = max(2, (height / rowGap).roundToInt())
+    val columnGap = width / columns
+    private val rowGap = height / rows
+
+    /** How far the dots reach in from either edge. */
+    val band = columnGap * 1.5
+
     /**
-     * Reports every visible dot whose circle can touch the given window. All coordinates are
-     * those of the whole [width] × [height] screen, so separate edge windows line up.
+     * Reports every visible dot that can touch the window from [left] to [right], in coordinates
+     * of the whole screen, so the two edge windows line up.
      */
-    fun forEach(
-        width: Double, height: Double,
-        left: Double, top: Double, right: Double, bottom: Double,
-        offsetX: Double, offsetY: Double,
-        sink: Sink,
-    ) {
-        val reach = radius + spacing * JITTER
-        // Stretched a little to fit a whole number of times, so opposite edges mirror each other.
-        val gapX = width / max(1.0, (width / spacing).roundToInt().toDouble())
-        val gapY = height / max(1.0, (height / spacing).roundToInt().toDouble())
-        val firstCol = floor((left - reach - offsetX) / gapX).toLong()
-        val lastCol = floor((right + reach - offsetX) / gapX).toLong()
-        val firstRow = floor((top - reach - offsetY) / gapY).toLong()
-        val lastRow = floor((bottom + reach - offsetY) / gapY).toLong()
-        for (row in firstRow..lastRow) for (col in firstCol..lastCol) {
-            var x = (col + 0.5) * gapX + offsetX
-            var y = (row + 0.5) * gapY + offsetY
-            var size = 1.0
-            if (scattered) {
-                val h = hash(col, row)
-                x += (unit(h) - 0.5) * 2 * JITTER * spacing
-                y += (unit(h shr 16) - 0.5) * 2 * JITTER * spacing
-                size = 0.6 + 0.6 * unit(h shr 32)
+    fun forEach(left: Double, right: Double, offsetX: Double, offsetY: Double, skew: Double, sink: Sink) {
+        val firstCol = floor((left - radius - offsetX) / columnGap).toLong()
+        val lastCol = floor((right + radius - offsetX) / columnGap).toLong()
+        for (col in firstCol..lastCol) {
+            val x = (col + 0.5) * columnGap + offsetX
+            val r = radius * size(min(x, width - x))
+            if (r < 0.3 || x + r < left || x - r > right) continue
+            val stagger = if (col and 1L == 0L) 0.5 else 0.0
+            val slide = offsetY + if (x < width / 2) -skew else skew
+            val firstRow = floor((-radius - slide) / rowGap - stagger).toLong()
+            val lastRow = floor((height + radius - slide) / rowGap - stagger).toLong() + 1
+            for (row in firstRow..lastRow) {
+                val y = (row + stagger) * rowGap + slide
+                if (y > -radius && y < height + radius) sink.dot(x.toFloat(), y.toFloat(), r.toFloat())
             }
-            var edge = min(x, width - x)
-            if (allEdges) edge = min(edge, min(y, height - y))
-            val near = 1 - smoothstep(band * 0.3, band, edge)
-            if (near <= 0.02) continue
-            val r = radius * size * (0.45 + 0.55 * near)
-            if (x + r < left || x - r > right || y + r < top || y - r > bottom) continue
-            sink.dot(x.toFloat(), y.toFloat(), r.toFloat(), near.toFloat())
         }
     }
 
-    private fun unit(h: Long) = (h and 0xFFFF) / 65535.0
-
-    private fun hash(a: Long, b: Long): Long {
-        var h = a * -0x61c8864680b583ebL + b * -0x3d4d51c2d82b14b1L
-        h = (h xor (h ushr 30)) * -0x40a7b892e31b1a47L
-        h = (h xor (h ushr 27)) * -0x6b2fb644ecceee15L
-        return h xor (h ushr 31)
-    }
+    /** Full size out to a little past the resting column, nothing where the next column rests. */
+    private fun size(fromEdge: Double) = 1 - smoothstep(columnGap * 0.75, band, fromEdge)
 
     private companion object {
-        const val JITTER = 0.32
+        const val COLUMN_GAP = 44.0
     }
 }

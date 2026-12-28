@@ -1,13 +1,14 @@
 <resources>
-    <color name="bg">#F3F6F5</color>
-    <color name="card">#FFFFFF</color>
-    <color name="ink">#16211F</color>
-    <color name="ink_soft">#5B6B67</color>
+    <color name="bg">#FFFFFF</color>
+    <color name="panel">#F4F5F5</color>
+    <color name="sheet">#FFFFFF</color>
+    <color name="hairline">#E3E6E6</color>
+    <color name="ink">#111414</color>
+    <color name="ink_soft">#6A7271</color>
     <color name="accent">#0B766E</color>
     <color name="on_accent">#FFFFFF</color>
-    <color name="track">#E7EDEB</color>
-    <color name="notice">#FFF1DC</color>
-    <color name="page">#FAFCFB</color>
-    <color name="page_line">#DDE5E2</color>
+    <color name="track">#E6E9E9</color>
+    <color name="thumb">#FFFFFF</color>
+    <color name="knob_off">#CDD2D2</color>
     <color name="icon_bg">#0B4F4A</color>
 </resources>

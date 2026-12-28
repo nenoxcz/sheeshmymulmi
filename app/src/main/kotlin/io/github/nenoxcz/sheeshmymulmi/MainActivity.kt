@@ -2,35 +2,36 @@ package io.github.nenoxcz.sheeshmymulmi
 
 import android.Manifest
 import android.app.Activity
+import android.app.Dialog
 import android.app.StatusBarManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
-import android.hardware.Sensor
-import android.hardware.SensorManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowInsets
-import android.widget.LinearLayout
+import android.widget.FrameLayout
 import android.widget.ScrollView
-import android.widget.Switch
 import android.widget.TextView
-import io.github.nenoxcz.sheeshmymulmi.Settings.Choice
 
-/** The app's only screen: switch, preview, the one needed permission, and looks. */
+/** The app's only screen. Its own edges show the dots live, so there is nothing else to preview. */
 class MainActivity : Activity() {
 
     private lateinit var settings: Settings
     private lateinit var ui: Ui
     private lateinit var engine: MotionEngine
-    private lateinit var preview: PreviewView
-    private lateinit var power: TextView
+    private lateinit var dots: DotsLayer
+    private lateinit var power: PowerButton
     private lateinit var state: TextView
-    private lateinit var setup: View
+    private lateinit var hint: TextView
+    private var sheet: Dialog? = null
 
     /** Set while the person is in system settings after pressing the switch, to finish the job. */
     private var startWhenAllowed = false
@@ -41,37 +42,68 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         settings = Settings(this)
         ui = Ui(this)
-        engine = MotionEngine(this) { preview.invalidate() }
-        preview = PreviewView(this, engine)
+        engine = MotionEngine(this) { dots.invalidate() }
+        dots = DotsLayer(this, settings, engine)
         startWhenAllowed = savedInstanceState?.getBoolean(START_WHEN_ALLOWED) ?: false
 
-        val page = ui.column().apply {
-            setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(28))
-            addView(ui.text(getString(R.string.app_name), 28f, bold = true))
-            addView(ui.body(R.string.tagline, size = 15f), ui.box(top = 2))
-            addView(powerCard(), ui.box(top = 18))
-            setup = setupCard()
-            addView(setup, ui.box(top = 12))
-            addView(tileCard(), ui.box(top = 12))
-            addView(looksCard(), ui.box(top = 12))
-            addView(motionCard(), ui.box(top = 12))
-            addView(ui.body(R.string.footer, size = 13f), ui.box(top = 18))
-        }
         val scroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
+            isFillViewport = true
             clipToPadding = false
-            addView(page)
+            addView(content())
         }
-        if (Build.VERSION.SDK_INT >= 35) {
-            // From Android 15 the app always draws behind the system bars.
+        val root = FrameLayout(this).apply {
+            addView(dots, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(scroll, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false)
             scroll.setOnApplyWindowInsetsListener { v, insets ->
                 val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
                 v.setPadding(b.left, b.top, b.right, b.bottom)
                 WindowInsets.CONSUMED
             }
         }
-        setContentView(scroll)
-        applySettings()
+        setContentView(root)
+    }
+
+    private fun content() = ui.column().apply {
+        gravity = Gravity.CENTER_HORIZONTAL
+        // Leaves the resting dots their own margin.
+        setPadding(ui.dp(46), ui.dp(24), ui.dp(46), ui.dp(24))
+
+        addView(View(context), ui.box(height = 0, weight = 1f))
+        power = PowerButton(context) { toggle() }
+        addView(power, ui.box(ui.dp(144), ui.dp(144)))
+        state = ui.text("", 26f, bold = true).apply { gravity = Gravity.CENTER }
+        addView(state, ui.box(top = 28))
+        hint = ui.text("", 15f, R.color.ink_soft).apply {
+            gravity = Gravity.CENTER
+            minLines = 2
+        }
+        addView(hint, ui.box(top = 8))
+        addView(View(context), ui.box(height = 0, weight = 1f))
+
+        addView(
+            ui.panel(
+                ui.choiceRow(
+                    R.string.strength, listOf(R.string.strength_s, R.string.strength_m, R.string.strength_l),
+                    settings.strengthStep,
+                ) { settings.strengthStep = it },
+                ui.switchRow(R.string.big, settings.big) { settings.big = it },
+                ui.switchRow(R.string.many, settings.many) { settings.many = it },
+                ui.colorRow(
+                    R.string.color, Settings.COLORS.toList(), resources.getStringArray(R.array.color_names),
+                    settings.colorIndex,
+                ) { settings.colorIndex = it },
+                ui.linkRow(R.string.tile_add) { addTile() },
+            ),
+            ui.box(top = 24),
+        )
+        addView(
+            ui.text(getString(R.string.footer), 13f, R.color.ink_soft).apply { gravity = Gravity.CENTER },
+            ui.box(WRAP_CONTENT, top = 16),
+        )
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -83,11 +115,14 @@ class MainActivity : Activity() {
         super.onResume()
         @Suppress("DEPRECATION")
         engine.setScreenRotation(windowManager.defaultDisplay.rotation)
-        engine.start()
         settings.listen(settingsListener)
-        DotsService.onChanged = ::refresh
-        if (startWhenAllowed && canDraw()) turnOn()
-        refresh()
+        DotsService.onChanged = { refresh(animate = true) }
+        applySettings()
+        if (startWhenAllowed) {
+            startWhenAllowed = false
+            if (canDraw()) turnOn() else show(helpSheet())
+        }
+        refresh(animate = false)
     }
 
     override fun onPause() {
@@ -97,34 +132,47 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    override fun onDestroy() {
+        sheet?.dismiss()
+        super.onDestroy()
+    }
+
     private fun canDraw() = android.provider.Settings.canDrawOverlays(this)
 
     private fun applySettings() {
         engine.strength = settings.strength
-        preview.load(settings)
+        dots.reload()
     }
 
-    private fun refresh() {
+    private fun refresh(animate: Boolean) {
         val on = DotsService.running
-        power.text = getString(if (on) R.string.turn_off else R.string.turn_on)
-        power.setTextColor(getColor(if (on) R.color.ink else R.color.on_accent))
-        power.background = ui.pressable(getColor(if (on) R.color.track else R.color.accent), 20)
-        val explanation = getString(if (on) R.string.state_on else R.string.state_off)
-        state.text = ui.unbroken(explanation)
-        state.contentDescription = explanation
-        setup.visibility = if (canDraw()) View.GONE else View.VISIBLE
+        power.show(on, animate)
+        with(ui) {
+            state.set(getString(if (on) R.string.state_on else R.string.state_off))
+            hint.set(
+                getString(
+                    when {
+                        !engine.hasGyroscope -> R.string.hint_no_gyro
+                        on -> R.string.hint_on
+                        else -> R.string.hint_off
+                    },
+                ),
+            )
+        }
+        // Once the real dots lie over everything, this screen included, its own would be double.
+        dots.visibility = if (on) View.INVISIBLE else View.VISIBLE
+        if (on) engine.stop() else engine.start()
     }
 
     private fun toggle() {
         when {
             DotsService.running -> DotsService.stop(this)
             canDraw() -> turnOn()
-            else -> askToDraw()
+            else -> show(permissionSheet())
         }
     }
 
     private fun turnOn() {
-        startWhenAllowed = false
         DotsService.start(this)
         // The dots work without it; the notification is only a second off switch.
         if (Build.VERSION.SDK_INT >= 33 && !settings.askedForNotifications &&
@@ -133,6 +181,26 @@ class MainActivity : Activity() {
             settings.askedForNotifications = true
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
         }
+    }
+
+    private fun show(dialog: Dialog) {
+        sheet?.dismiss()
+        sheet = dialog
+        dialog.show()
+    }
+
+    private fun permissionSheet() =
+        ui.sheet(R.string.setup_title, R.string.setup_body, R.string.setup_open to ::askToDraw)
+
+    /** Shown when the person comes back without having switched the permission on. */
+    private fun helpSheet() = if (Build.VERSION.SDK_INT >= 33) {
+        ui.sheet(
+            R.string.restricted_title, R.string.restricted_body,
+            R.string.restricted_open to { openSettings(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS) },
+            R.string.setup_again to ::askToDraw,
+        )
+    } else {
+        permissionSheet()
     }
 
     private fun askToDraw() {
@@ -148,107 +216,16 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun powerCard() = ui.card().apply {
-        addView(preview, ui.box(height = ui.dp(210)))
-        addView(ui.text(getString(R.string.demo_title), 13f, R.color.ink_soft), ui.box(top = 12))
-        val demos = ui.row()
-        listOf(
-            R.string.demo_go to Demo.GO, R.string.demo_brake to Demo.BRAKE,
-            R.string.demo_left to Demo.LEFT, R.string.demo_right to Demo.RIGHT,
-        ).forEachIndexed { i, (label, demo) ->
-            val b = ui.button(label, filled = false) {
-                engine.play(demo)
-                DotsService.activeEngine?.play(demo)
-            }
-            b.textSize = 14f
-            b.setPadding(ui.dp(4), ui.dp(8), ui.dp(4), ui.dp(8))
-            demos.addView(b, ui.box(width = 0, weight = 1f, start = if (i == 0) 0 else 6))
-        }
-        addView(demos, ui.box(top = 6))
-
-        power = ui.button(R.string.turn_on, filled = true) { toggle() }.apply {
-            textSize = 18f
-            minHeight = ui.dp(60)
-        }
-        addView(power, ui.box(top = 16))
-        state = ui.body(R.string.state_off)
-        addView(state, ui.box(top = 10))
-        if (getSystemService(SensorManager::class.java).getDefaultSensor(Sensor.TYPE_ACCELEROMETER) == null) {
-            addView(ui.text(getString(R.string.no_accelerometer), 14f, bold = true), ui.box(top = 8))
-        }
-    }
-
-    private fun setupCard() = ui.card(R.color.notice).apply {
-        addView(ui.title(R.string.setup_title))
-        addView(ui.body(R.string.setup_body, R.color.ink), ui.box(top = 6))
-        addView(ui.button(R.string.setup_open, filled = true) { askToDraw() }, ui.box(top = 12))
+    private fun addTile() {
         if (Build.VERSION.SDK_INT >= 33) {
-            addView(ui.body(R.string.restricted_body, R.color.ink), ui.box(top = 16))
-            addView(
-                ui.button(R.string.restricted_open, filled = false) {
-                    startWhenAllowed = true
-                    openSettings(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                },
-                ui.box(top = 12),
-            )
-        }
-    }
-
-    private fun tileCard() = ui.card().apply {
-        addView(ui.title(R.string.tile_title))
-        addView(ui.body(R.string.tile_body), ui.box(top = 6))
-        if (Build.VERSION.SDK_INT >= 33) {
-            addView(
-                ui.button(R.string.tile_add, filled = false) {
-                    getSystemService(StatusBarManager::class.java).requestAddTileService(
-                        DotsTile.component(this@MainActivity),
-                        getString(R.string.tile_label),
-                        Icon.createWithResource(this@MainActivity, R.drawable.ic_dots),
-                        mainExecutor,
-                    ) { }
-                },
-                ui.box(top = 12),
-            )
+            getSystemService(StatusBarManager::class.java).requestAddTileService(
+                DotsTile.component(this), getString(R.string.tile_label),
+                Icon.createWithResource(this, R.drawable.ic_dots), mainExecutor,
+            ) { }
         } else {
-            addView(ui.body(R.string.tile_body_manual), ui.box(top = 6))
+            show(ui.sheet(R.string.tile_add, R.string.tile_manual, R.string.ok to {}))
         }
     }
-
-    private fun looksCard() = ui.card().apply {
-        addView(ui.title(R.string.look_title))
-        choice(R.string.pattern, Choice.PATTERN, R.string.pattern_even, R.string.pattern_scattered)
-        choice(R.string.edges, Choice.EDGES, R.string.edges_sides, R.string.edges_all)
-        choice(R.string.size, Choice.SIZE, R.string.size_s, R.string.size_m, R.string.size_l)
-        choice(R.string.count, Choice.COUNT, R.string.count_s, R.string.count_m, R.string.count_l)
-        choice(R.string.opacity, Choice.OPACITY, R.string.opacity_s, R.string.opacity_m, R.string.opacity_l)
-        addView(
-            ui.swatches(
-                R.string.color, Settings.COLORS, resources.getStringArray(R.array.color_names), settings[Choice.COLOR],
-            ) { settings[Choice.COLOR] = it },
-            ui.box(top = 12),
-        )
-    }
-
-    private fun motionCard() = ui.card().apply {
-        addView(ui.title(R.string.motion_title))
-        choice(R.string.strength, Choice.STRENGTH, R.string.strength_s, R.string.strength_m, R.string.strength_l)
-        @Suppress("UseSwitchCompatOrMaterialCode")
-        val switch = Switch(context).apply {
-            text = getString(R.string.only_moving)
-            textSize = 15f
-            setTextColor(getColor(R.color.ink))
-            minHeight = ui.dp(48)
-            isChecked = settings.onlyMoving
-            setOnCheckedChangeListener { _, on -> settings[Choice.ONLY_MOVING] = if (on) 1 else 0 }
-        }
-        addView(switch, ui.box(top = 10))
-        addView(ui.body(R.string.only_moving_body))
-    }
-
-    private fun LinearLayout.choice(label: Int, choice: Choice, vararg options: Int) = addView(
-        ui.choice(label, options.toList(), settings[choice]) { settings[choice] = it },
-        ui.box(top = 12),
-    )
 
     private companion object {
         const val START_WHEN_ALLOWED = "start_when_allowed"

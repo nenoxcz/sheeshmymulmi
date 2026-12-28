@@ -1,68 +1,68 @@
 package io.github.nenoxcz.sheeshmymulmi.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
 class DotTest {
 
-    @Test fun `flow is the same at 60 and 120 frames per second`() {
-        val ends = listOf(60, 120).map { fps ->
-            val flow = DotFlow()
-            repeat(fps) { flow.step(1.0 / fps, 1.0, -2.0, 1.0) }
-            flow.offsetX to flow.offsetY
+    private class Dot(val x: Double, val y: Double, val r: Double)
+
+    private fun DotField.dots(width: Double, x: Double = 0.0, y: Double = 0.0, skew: Double = 0.0, from: Double = 0.0) = buildList {
+        forEach(from, width, x, y, skew) { dx, dy, r -> add(Dot(dx.toDouble(), dy.toDouble(), r.toDouble())) }
+    }
+
+    @Test fun `at rest a few whole dots stand in one column on each side`() {
+        for ((w, h) in listOf(360.0 to 780.0, 393.0 to 852.0, 411.4 to 914.0)) {
+            val dots = DotField(w, h, 6.0, 210.0).dots(w)
+            val (left, right) = dots.partition { it.x < w / 2 }
+            assertEquals("$w", 4, left.size)
+            assertEquals(1, left.map { it.x }.distinct().size)
+            assertTrue(left.all { abs(it.r - 6) < 0.01 && it.x > 15 })
+            assertEquals(left.map { it.y }, right.map { it.y })
+            assertEquals(left[0].x, w - right[0].x, 0.01)
         }
-        assertEquals(ends[0].first, ends[1].first, 1.0)
-        assertEquals(ends[0].second, ends[1].second, 1.0)
     }
 
-    @Test fun `flow stops completely so drawing can stop too`() {
-        val flow = DotFlow()
-        repeat(60) { flow.step(1 / 60.0, 0.0, 3.0, 1.0) }
-        repeat(60 * 6) { flow.step(1 / 60.0, 0.0, 0.0, 1.0) }
-        assertEquals(false, flow.moving)
-        assertEquals(false, flow.step(1 / 60.0, 0.0, 0.0, 1.0))
+    @Test fun `the middle of the screen stays free however the dots move`() {
+        val field = DotField(400.0, 800.0, 8.5, 130.0)
+        for (i in 0..200) for (d in field.dots(400.0, i * 3.7, i * -11.3, i * 1.9)) {
+            assertTrue(minOf(d.x, 400 - d.x) < field.band)
+        }
+        assertTrue(field.band < 75)
     }
 
-    @Test fun `dots stay in the edge band and leave the middle free`() {
-        for (scattered in listOf(true, false)) for (all in listOf(true, false)) {
-            val field = DotField(26.0, 5.0, 60.0, scattered, all)
-            var count = 0
-            field.forEach(400.0, 800.0, 0.0, 0.0, 400.0, 800.0, 12345.6, -9876.5) { x, y, _, _ ->
-                count++
-                val side = minOf(x, 400 - x)
-                val end = minOf(y, 800 - y)
-                assertTrue(side < 60 || all && end < 60)
+    @Test fun `dots move smoothly and never pop in or out`() {
+        val field = DotField(400.0, 800.0, 6.0, 210.0)
+        var before = field.dots(400.0)
+        for (i in 1..400) {
+            val now = field.dots(400.0, i * 1.0, i * 0.7)
+            for (d in now) {
+                val known = before.any { abs(d.x - it.x - 1) < 0.01 && abs(d.y - it.y - 0.7) < 0.01 }
+                val entering = d.r < 0.6 || d.x < 1 || d.y < 1
+                assertTrue("dot at ${d.x}, ${d.y} r ${d.r}", known || entering)
             }
-            assertTrue("count $count", count > 60)
+            before = now
         }
     }
 
-    @Test fun `left and right edges mirror each other at rest`() {
-        for (width in listOf(360.0, 393.0, 411.4, 800.0)) {
-            val xs = sortedSetOf<Double>()
-            DotField(30.0, 5.0, 66.0, scattered = false, allEdges = false)
-                .forEach(width, 800.0, 0.0, 0.0, width, 800.0, 0.0, 0.0) { x, _, _, _ -> xs += x.toDouble() }
-            assertEquals(xs.first(), width - xs.last(), 0.01)
-            assertTrue("not cut off by the edge", xs.first() > 10)
-        }
+    private fun DotFlow.go(fps: Int, seconds: Double, right: Double = 0.0, forward: Double = 0.0, sweep: Double = 0.0) {
+        repeat((fps * seconds).toInt()) { step(1.0 / fps, right, forward, sweep, 0.0, 0.0, 1.0, 44.0) }
     }
 
-    @Test fun `edge windows together show the same dots as the whole screen`() {
-        val field = DotField(26.0, 5.0, 60.0, scattered = true, allEdges = false)
-        fun dots(l: Double, r: Double) = buildSet {
-            field.forEach(400.0, 800.0, l, 0.0, r, 800.0, 33.0, 71.0) { x, y, _, _ -> add(x to y) }
-        }
-        assertEquals(dots(0.0, 400.0), dots(0.0, 66.0) + dots(334.0, 400.0))
+    @Test fun `flow is the same at 60 and 120 frames per second`() {
+        val ends = listOf(60, 120).map { fps -> DotFlow().apply { go(fps, 1.0, 1.0, -2.0, 0.5) } }
+        assertEquals(ends[0].offsetX, ends[1].offsetX, 1.5)
+        assertEquals(ends[0].offsetY, ends[1].offsetY, 1.5)
     }
 
-    @Test fun `moving the sheet carries each dot along instead of reshuffling`() {
-        val field = DotField(26.0, 5.0, 60.0, scattered = true, allEdges = false)
-        fun ys(offset: Double) = buildList {
-            field.forEach(400.0, 800.0, 0.0, 0.0, 60.0, 800.0, 0.0, offset) { x, y, _, _ -> add(x to y) }
-        }
-        val before = ys(100.0).filter { it.second in 50f..700f }
-        val after = ys(103.0)
-        assertTrue(before.all { (x, y) -> after.any { it.first == x && kotlin.math.abs(it.second - y - 3) < 0.01 } })
+    @Test fun `flow comes to rest in a tidy place, so drawing can stop too`() {
+        val flow = DotFlow()
+        flow.go(60, 0.8, right = 2.0, forward = 1.0)
+        flow.go(60, 8.0)
+        assertFalse(flow.step(1 / 60.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 44.0))
+        assertEquals(0.0, abs(flow.offsetX) % 44.0, 1e-6)
     }
 }

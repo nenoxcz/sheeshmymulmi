@@ -1,37 +1,44 @@
 package io.github.nenoxcz.sheeshmymulmi.core
 
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.min
 
 /**
- * Turns raw accelerometer and gyroscope samples into the vehicle's horizontal acceleration
- * as the person holding the phone feels it, in m/s², laid out on the screen: [forward] points
- * up the screen and [right] to its right, turned to match if the screen itself leans sideways.
+ * Turns raw accelerometer and gyroscope samples into the two things the dots react to:
  *
- * How it separates the vehicle from everything else:
- *  - Gravity: "up" is tracked with the gyroscope and only slowly corrected by the
- *    accelerometer, so tilting the phone does not look like acceleration.
- *  - Bumps: only the horizontal part is used.
- *  - Hand shake: a low-pass filter keeps the slow pushes of a car and drops tremor. Fast
- *    rotation (nobody's car pitches at 90°/s) closes a gate until the hand is calm again.
- *  - Noise: a soft dead zone makes a standing car read exactly zero.
+ *  - the push of the vehicle, [right] and [forward], in m/s². Gravity is tracked with the
+ *    gyroscope and only slowly corrected by the accelerometer, so tilting the phone does not look
+ *    like braking. Only the horizontal part is used, so bumps in the road stay out.
+ *  - rotation, [sweepRight], [sweepUp] and [twist], in rad/s: how the world outside would slide
+ *    across the screen if the phone were a window. A car turning right and a hand turning the
+ *    phone right both sweep it to the left.
  *
- * Vectors are in Android's sensor frame (x right, y up, z out of the screen, for the phone's
- * natural orientation). [setScreenRotation] maps them to what is currently right and up.
+ * All of it is laid out on the screen as the person sees it. Vectors are in Android's sensor frame
+ * (x right, y up, z out of the screen, for the phone's natural orientation).
  */
 class MotionEstimator {
 
+    /** Push toward the right edge of the screen. */
     var right = 0.0
         private set
+
+    /** Push away from the person, drawn as up the screen. */
     var forward = 0.0
         private set
 
+    var sweepRight = 0.0
+        private set
+    var sweepUp = 0.0
+        private set
+
+    /** Counterclockwise turning of the phone in the plane of its screen. */
+    var twist = 0.0
+        private set
+
+    val still get() = right == 0.0 && forward == 0.0 && sweepRight == 0.0 && sweepUp == 0.0 && twist == 0.0
+
     private var up: Vec3? = null
     private var gyroBias = Vec3.ZERO
-    private var spin = Vec3.ZERO
     private var hasGyro = false
 
     private var screenRight = Vec3(1.0, 0.0, 0.0)
@@ -42,18 +49,16 @@ class MotionEstimator {
     private var lastGyroNs = 0L
     private var age = 0.0
 
-    private var gate = 1.0
     private var residual = 0.0
     private var pushAge = 0.0
     private var mistaken = false
+    private var peak = 0.0
     private var restAge = 0.0
     private var restForce = 9.81
     private var force = 9.81
-    private var shake = 0.0
-    private var r1 = 0.0
-    private var f1 = 0.0
-    private var r2 = 0.0
-    private var f2 = 0.0
+
+    private val push = Smoother(2, restHz = 1.0, hzPerUnit = 2.5, maxHz = 6.0)
+    private val rotation = Smoother(3, restHz = 1.0, hzPerUnit = 12.0, maxHz = 15.0)
 
     /** [quarterTurns] is the value of Android's Display.getRotation(): 0, 1, 2 or 3. */
     fun setScreenRotation(quarterTurns: Int) {
@@ -73,32 +78,42 @@ class MotionEstimator {
     fun reset() {
         up = null
         heading = null
-        spin = Vec3.ZERO
         lastAccelNs = 0L
         lastGyroNs = 0L
         age = 0.0
-        gate = 1.0
         residual = 0.0
         pushAge = 0.0
         mistaken = false
+        peak = 0.0
         restAge = 0.0
-        shake = 0.0
         clearOutput()
     }
 
     fun onGyro(timestampNs: Long, x: Double, y: Double, z: Double) {
         hasGyro = true
         val w = Vec3(x, y, z) - gyroBias
-        spin = w
         val last = lastGyroNs
         lastGyroNs = timestampNs
-        val u = up ?: return
+        val before = up ?: return
         if (last == 0L) return
         val dt = (timestampNs - last) * 1e-9
         if (dt <= 0 || dt > MAX_GAP) return
         // A direction fixed in the world turns the other way as seen from the phone.
-        val turned = u - (w cross u) * dt
-        up = turned * (1 / turned.length)
+        val turned = before - (w cross before) * dt
+        val u = turned * (1 / turned.length)
+        up = u
+
+        // Turning about the vertical sweeps sideways however the phone is held: that is a car's
+        // turn. The rest is the phone leaning, seen from the phone itself.
+        val turn = w dot u
+        val lean = w - u * turn
+        val sweep = seenRight(u) * turn + screenRight * (lean dot screenUp) - screenUp * (lean dot screenRight)
+        rotation.step(dt, sweep dot screenRight, sweep dot screenUp, lean dot OUT)
+        val (r, v, t) = rotation.value
+        val pass = smoothstep(0.012, 0.04, maxOf(hypot(r, v), kotlin.math.abs(t)))
+        sweepRight = r * pass
+        sweepUp = v * pass
+        twist = t * pass
     }
 
     fun onAccel(timestampNs: Long, x: Double, y: Double, z: Double) {
@@ -124,35 +139,31 @@ class MotionEstimator {
         force += (a.length - force) * min(1.0, dt / 0.5)
         val u = correctUp(known, measuredUp, dt)
 
-        // The screen direction that looks "up" to the person. Upright, gravity tells, however far
-        // the phone leans; lying flat, nothing does, so the screen's own top edge is used.
+        val seenRight = seenRight(u)
+        val seenUp = OUT cross seenRight
+        updateHeading(u, seenUp)
+        val f = heading ?: return
+        val r = f cross u
+        val onScreen = seenRight * (horizontal dot r) + seenUp * (horizontal dot f)
+
+        val settled = if (age < SETTLE) 0.0 else 1.0
+        push.step(dt, (onScreen dot screenRight) * settled, (onScreen dot screenUp) * settled)
+        val (pr, pf) = push.value
+        val pass = smoothstep(0.07, 0.2, hypot(pr, pf))
+        right = pr * pass
+        forward = pf * pass
+    }
+
+    /**
+     * The screen direction that looks "right" to the person. Upright, gravity tells, however far
+     * the phone leans; lying flat, nothing does, so the screen's own right edge is used.
+     */
+    private fun seenRight(u: Vec3): Vec3 {
         val plane = u.flattenedAgainst(OUT)
         val upright = smoothstep(0.2, 0.5, plane.length)
         val blended = screenUp * (1 - upright) + plane * (upright / maxOf(plane.length, 1e-6))
         val seenUp = if (blended.length > 0.1) blended * (1 / blended.length) else screenUp
-        val seenRight = seenUp cross OUT
-
-        updateHeading(u, seenUp)
-        val f = heading ?: return
-        val r = f cross u
-        val feltRight = horizontal dot r
-        val feltForward = horizontal dot f
-        val onScreen = seenRight * feltRight + seenUp * feltForward
-        val rawRight = onScreen dot screenRight
-        val rawForward = onScreen dot screenUp
-
-        updateGate(u, hypot(rawRight - r2, rawForward - f2), dt)
-
-        val k = 1 - exp(-2 * PI * CUTOFF_HZ * dt)
-        r1 += (rawRight * gate - r1) * k
-        f1 += (rawForward * gate - f1) * k
-        r2 += (r1 - r2) * k
-        f2 += (f1 - f2) * k
-
-        val size = hypot(r2, f2)
-        val pass = smoothstep(DEAD_ZONE, DEAD_ZONE * 3, size)
-        right = r2 * pass
-        forward = f2 * pass
+        return seenUp cross OUT
     }
 
     /**
@@ -170,9 +181,12 @@ class MotionEstimator {
         val expected = residual * residual / (2 * restForce)
         if (residual > 0.9) mistaken = restAge > 1 && force - restForce < 0.35 * expected
         if (residual < 0.2) mistaken = false
+        // What little is left right after a strong push is mostly the tilt it was mistaken for.
+        peak = maxOf(residual, peak * (1 - dt / 3))
         val rate = when {
             !hasGyro -> 1 / 2.5
             age < WARM_UP -> 1 / 0.6
+            peak > 1 && residual < 0.3 * peak -> 1 / 0.6
             else -> {
                 val pushed = if (mistaken) 1 / 0.8 else if (pushAge < 10) 1 / 60.0 else 1 / 6.0
                 0.5 + (pushed - 0.5) * smoothstep(0.15, 0.4, residual)
@@ -205,24 +219,14 @@ class MotionEstimator {
         }
     }
 
-    private fun updateGate(u: Vec3, jitter: Double, dt: Double) {
-        shake += (jitter - shake) * min(1.0, dt / 0.25)
-        val yaw = abs(spin dot u)
-        val tilt = spin.flattenedAgainst(u).length
-        val target = (1 - smoothstep(0.5, 1.5, tilt)) *
-            (1 - smoothstep(1.2, 2.5, yaw)) *
-            (1 - smoothstep(2.5, 5.0, shake)) *
-            (if (age < SETTLE) 0.0 else 1.0)
-        gate = if (target < gate) target else gate + (target - gate) * min(1.0, dt / 0.35)
-    }
-
     private fun clearOutput() {
-        r1 = 0.0
-        f1 = 0.0
-        r2 = 0.0
-        f2 = 0.0
+        push.clear()
+        rotation.clear()
         right = 0.0
         forward = 0.0
+        sweepRight = 0.0
+        sweepUp = 0.0
+        twist = 0.0
     }
 
     private companion object {
@@ -230,8 +234,6 @@ class MotionEstimator {
         val OUT = Vec3(0.0, 0.0, 1.0)
 
         const val MAX_GAP = 0.5
-        const val CUTOFF_HZ = 1.6
-        const val DEAD_ZONE = 0.12
         const val WARM_UP = 2.0
         const val SETTLE = 0.4
         const val MAX_BIAS = 0.05
