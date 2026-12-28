@@ -111,7 +111,6 @@ class DotsService : Service() {
         }
         ready = false
         running = false
-        activeEngine = null
         notifyChanged(this)
         super.onDestroy()
     }
@@ -122,7 +121,6 @@ class DotsService : Service() {
 
     private fun applySettings() {
         engine.strength = settings.strength
-        engine.onlyMoving = settings.onlyMoving
     }
 
     /** Sensors run only while the screen is on and unlocked: that is when the dots can be seen. */
@@ -130,7 +128,6 @@ class DotsService : Service() {
         val on = getSystemService(PowerManager::class.java).isInteractive
         val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
         if (on && !locked) engine.start() else engine.stop()
-        activeEngine = engine
     }
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -206,10 +203,6 @@ class DotsService : Service() {
         private const val ACTION_STOP = "stop"
 
         var running = false
-            private set
-
-        /** The engine drawing over other apps, for the app's own screen to play demos on. */
-        var activeEngine: MotionEngine? = null
             private set
 
         /** Called on the main thread whenever [running] changes. */

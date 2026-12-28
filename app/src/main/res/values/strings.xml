@@ -1,73 +1,43 @@
 <resources>
     <string name="app_name">시쉬마이멀미</string>
     <string name="tile_label">멀미 방지 점</string>
-    <string name="tagline">차에서 폰 볼 때, 점이 차와 함께 움직여요</string>
     <string name="on">켜짐</string>
     <string name="off">꺼짐</string>
+    <string name="ok">확인</string>
 
     <string name="turn_on">점 켜기</string>
     <string name="turn_off">끄기</string>
-    <string name="state_on">켜져 있어요. 다른 앱을 열어도 점이 계속 보여요. 설정이나 은행 앱처럼 보안 때문에 점을 숨기는 화면도 있어요.</string>
-    <string name="state_off">켜면 다른 앱 위에서도 화면 가장자리에 점이 보여요.</string>
+    <string name="state_on">켜져 있어요</string>
+    <string name="state_off">꺼져 있어요</string>
+    <string name="hint_off">폰을 돌리거나 기울여 보세요. 점이 바깥 풍경처럼 움직여요.</string>
+    <string name="hint_on">이제 다른 앱을 열어도 보여요. 설정이나 은행 앱에서는 숨겨질 수 있어요.</string>
+    <string name="hint_no_gyro">이 폰에는 자이로 센서가 없어서 출발과 브레이크 같은 가속에만 반응해요.</string>
 
-    <string name="demo_title">눌러서 미리 보기</string>
-    <string name="demo_go">출발</string>
-    <string name="demo_brake">브레이크</string>
-    <string name="demo_left">좌회전</string>
-    <string name="demo_right">우회전</string>
-    <string name="preview_description">점이 움직이는 모습 미리 보기</string>
-
-    <string name="setup_title">먼저 한 가지만 허용해 주세요</string>
-    <string name="setup_body">다른 앱 위에 점을 띄우려면 \'다른 앱 위에 표시\' 권한이 필요해요. 설정이 열리면 목록에서 \'시쉬마이멀미\'를 찾아 켜고 돌아오세요.</string>
-    <string name="setup_open">권한 설정 열기</string>
-    <string name="restricted_body">스위치가 회색이거나 \'제한된 설정\'이라고 나오나요? 앱 정보를 열고 오른쪽 위 ⋮ 메뉴에서 \'제한된 설정 허용\'을 누른 다음 다시 켜 보세요.</string>
+    <string name="setup_title">권한이 하나 필요해요</string>
+    <string name="setup_body">다음 화면에서 \'시쉬마이멀미\'를 찾아 \'다른 앱 위에 표시\'를 켜고 돌아오세요. 점은 바로 켜져요.</string>
+    <string name="setup_open">설정 열기</string>
+    <string name="setup_again">권한 다시 켜 보기</string>
+    <string name="restricted_title">스위치가 안 켜지나요?</string>
+    <string name="restricted_body">앱 정보에서 오른쪽 위 ⋮ 메뉴를 누르고 \'제한된 설정 허용\'을 고른 다음, 권한을 다시 켜 보세요.</string>
     <string name="restricted_open">앱 정보 열기</string>
 
-    <string name="tile_title">빠른 설정에서 바로 켜기</string>
-    <string name="tile_body">알림창 버튼으로 차에 탈 때마다 한 번에 켜고 끌 수 있어요.</string>
-    <string name="tile_add">버튼 추가하기</string>
-    <string name="tile_body_manual">알림창을 두 번 내리고 편집(연필)을 누른 다음 \'멀미 방지 점\' 버튼을 끌어다 놓으세요.</string>
-
-    <string name="look_title">점 모양</string>
-    <string name="pattern">배열</string>
-    <string name="pattern_even">가지런히</string>
-    <string name="pattern_scattered">흩뿌리기</string>
-    <string name="edges">위치</string>
-    <string name="edges_sides">양옆</string>
-    <string name="edges_all">네 면 모두</string>
-    <string name="size">크기</string>
-    <string name="size_s">작게</string>
-    <string name="size_m">보통</string>
-    <string name="size_l">크게</string>
-    <string name="count">개수</string>
-    <string name="count_s">적게</string>
-    <string name="count_m">보통</string>
-    <string name="count_l">많게</string>
-    <string name="opacity">진하기</string>
-    <string name="opacity_s">연하게</string>
-    <string name="opacity_m">보통</string>
-    <string name="opacity_l">진하게</string>
+    <string name="strength">움직임</string>
+    <string name="strength_s">약하게</string>
+    <string name="strength_m">보통</string>
+    <string name="strength_l">세게</string>
+    <string name="big">점 크게</string>
+    <string name="many">점 많이</string>
     <string name="color">색</string>
     <string-array name="color_names">
         <item>자동</item>
-        <item>하양</item>
         <item>파랑</item>
         <item>초록</item>
         <item>주황</item>
         <item>분홍</item>
-        <item>보라</item>
     </string-array>
-
-    <string name="motion_title">움직임</string>
-    <string name="strength">세기</string>
-    <string name="strength_s">약하게</string>
-    <string name="strength_m">보통</string>
-    <string name="strength_l">세게</string>
-    <string name="only_moving">움직일 때만 보이기</string>
-    <string name="only_moving_body">차가 12초 넘게 가만히 있으면 점을 숨겨요.</string>
-
-    <string name="footer">운전 중에는 쓰지 마세요. 이 앱은 인터넷 권한이 없어서 센서 값이 폰 밖으로 나가지 않아요.</string>
-    <string name="no_accelerometer">이 폰에는 가속도 센서가 없어서 점이 움직이지 않아요.</string>
+    <string name="tile_add">알림창에 버튼 추가</string>
+    <string name="tile_manual">알림창을 두 번 내리고 편집(연필)을 누른 다음, \'멀미 방지 점\' 버튼을 끌어다 놓으세요.</string>
+    <string name="footer">운전 중에는 쓰지 마세요</string>
 
     <string name="channel_name">점 표시 중</string>
     <string name="notification_title">멀미 방지 점이 켜져 있어요</string>

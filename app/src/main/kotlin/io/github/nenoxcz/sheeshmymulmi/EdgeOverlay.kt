@@ -6,7 +6,6 @@ import android.graphics.Canvas
 import android.graphics.PixelFormat
 import android.graphics.Point
 import android.graphics.Rect
-import android.graphics.RectF
 import android.hardware.input.InputManager
 import android.os.Build
 import android.view.Display
@@ -17,7 +16,7 @@ import android.view.WindowManager.LayoutParams
 import kotlin.math.ceil
 
 /**
- * The windows that lie over other apps: one narrow strip per screen edge.
+ * The windows that lie over other apps: one narrow strip along each side.
  *
  * Strips, rather than one window over the whole screen, keep the middle of the screen free of any
  * overlay, which saves power and leaves touches there entirely alone.
@@ -37,17 +36,11 @@ class EdgeOverlay(
         hide()
         val (w, h) = screenSize()
         engine.setScreenRotation(display.rotation)
-        val painter = DotPainter(density).apply { load(settings, context.resources.configuration) }
-        val t = ceil(settings.field().band * density).toInt().coerceAtMost(minOf(w, h) / 2)
-        val parts = buildList {
-            add(Rect(0, 0, t, h))
-            add(Rect(w - t, 0, w, h))
-            if (settings.allEdges) {
-                add(Rect(t, 0, w - t, t))
-                add(Rect(t, h - t, w - t, h))
-            }
-        }
-        strips = parts.map { Strip(context, painter, RectF(it), w.toFloat(), h.toFloat(), engine) }
+        val painter = DotPainter(settings, context.resources.configuration, density, w, h)
+        engine.columnGap = painter.field.columnGap
+        val t = ceil(painter.field.band * density).toInt().coerceAtMost(w / 2)
+        val parts = listOf(Rect(0, 0, t, h), Rect(w - t, 0, w, h))
+        strips = parts.map { Strip(context, painter, it, engine) }
         strips.forEachIndexed { i, strip -> windows.addView(strip, params(parts[i])) }
     }
 
@@ -99,9 +92,7 @@ class EdgeOverlay(
     private class Strip(
         context: Context,
         private val painter: DotPainter,
-        private val part: RectF,
-        private val screenWidth: Float,
-        private val screenHeight: Float,
+        private val part: Rect,
         private val engine: MotionEngine,
     ) : View(context) {
         init {
@@ -109,6 +100,6 @@ class EdgeOverlay(
             if (Build.VERSION.SDK_INT >= 35) requestedFrameRate = REQUESTED_FRAME_RATE_CATEGORY_HIGH
         }
 
-        override fun onDraw(canvas: Canvas) = painter.draw(canvas, screenWidth, screenHeight, part, engine)
+        override fun onDraw(canvas: Canvas) = painter.draw(canvas, part.left.toFloat(), part.right.toFloat(), engine)
     }
 }
