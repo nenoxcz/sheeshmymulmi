@@ -37,13 +37,16 @@ class PowerButton(context: Context, onClick: () -> Unit) : View(context) {
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        val scale = when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> 0.95f
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> 1f
-            else -> scaleX
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> press(0.95f)
+            // Always, since a quick tap ends before the button has begun to shrink.
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> press(1f)
         }
-        if (scale != scaleX) animate().scaleX(scale).scaleY(scale).setDuration(110).start()
         return super.onTouchEvent(event)
+    }
+
+    private fun press(scale: Float) {
+        animate().scaleX(scale).scaleY(scale).setDuration(110).start()
     }
 
     override fun onDraw(canvas: Canvas) {
